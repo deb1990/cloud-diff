@@ -317,6 +317,13 @@
       <div id="slider-no-baseline" class="no-baseline-placeholder" style="display:none">
         No baseline — this is a new snapshot
       </div>
+      <div id="new-snapshot-current" style="display:none; margin-top:16px">
+        <div class="diff-section-title">Current screenshot</div>
+        <div class="diff-image-card">
+          <div class="diff-image-card-header">Current</div>
+          <img id="new-snapshot-current-img" src="" alt="Current" style="width:100%;height:auto;display:block" />
+        </div>
+      </div>
       <div id="three-panel">
         <div class="diff-image-card">
           <div class="diff-image-card-header">Baseline</div>
@@ -414,6 +421,7 @@
     document.getElementById('split-baseline').src = snap.baselinePath ?? '';
     document.getElementById('split-diff').src = snap.diffPath ?? '';
     document.getElementById('split-current').src = snap.currentPath;
+    document.getElementById('new-snapshot-current-img').src = snap.currentPath;
 
     const pct = (snap.diffRatio * 100).toFixed(2);
     diffStats.innerHTML = `
@@ -430,8 +438,9 @@
     const hasBaseline = !!activeSnapshot.baselinePath;
     const hasDiff = !!activeSnapshot.diffPath;
 
-    const sliderSection    = document.getElementById('slider-section');
-    const sliderPlaceholder = document.getElementById('slider-no-baseline');
+    const sliderSection       = document.getElementById('slider-section');
+    const sliderPlaceholder   = document.getElementById('slider-no-baseline');
+    const newSnapshotCurrent  = document.getElementById('new-snapshot-current');
 
     const splitBaseEl = document.getElementById('split-baseline');
     const splitDiffEl  = document.getElementById('split-diff');
@@ -439,16 +448,18 @@
     const splitDiffCard = splitDiffEl.closest('.diff-image-card');
 
     if (viewMode === 'slider') {
-      // Show slider section only when baseline exists; otherwise show placeholder
-      sliderSection.style.display    = hasBaseline ? '' : 'none';
-      sliderPlaceholder.style.display = hasBaseline ? 'none' : '';
+      // Show slider section only when baseline exists; otherwise show placeholder + current screenshot
+      sliderSection.style.display      = hasBaseline ? '' : 'none';
+      sliderPlaceholder.style.display  = hasBaseline ? 'none' : '';
+      newSnapshotCurrent.style.display = hasBaseline ? 'none' : '';
       threePanel.classList.remove('visible');
       document.getElementById('btn-slider').classList.add('active');
       document.getElementById('btn-split').classList.remove('active');
     } else {
-      // Split view — slider section and its placeholder are always hidden
-      sliderSection.style.display    = 'none';
-      sliderPlaceholder.style.display = 'none';
+      // Split view — slider section, placeholder, and new-snapshot panel are always hidden
+      sliderSection.style.display      = 'none';
+      sliderPlaceholder.style.display  = 'none';
+      newSnapshotCurrent.style.display = 'none';
       threePanel.classList.add('visible');
       document.getElementById('btn-split').classList.add('active');
       document.getElementById('btn-slider').classList.remove('active');
