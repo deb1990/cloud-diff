@@ -1,0 +1,115 @@
+# visual-reg-pr.yml
+# Run on every PR: capture screenshots, compare against Azure baselines,
+# upload the diff report to Azure, and post the URL as a PR comment.
+#
+# Copy this file into your project's .github/workflows/ directory.
+# Required secrets:
+#   AZURE_STORAGE_CONNECTION_STRING  — Azure storage account connection string
+#   APPROVE_SECRET                   — random secret shared with the GitHub App
+#   GITHUB_APP_TOKEN                 — GitHub App installation token (for creating checks)
+
+name: Visual Regression
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  visual-reg:
+    name: Visual Regression Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 9
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright browsers
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run Playwright tests (capture screenshots)
+        run: pnpm exec playwright test
+        env:
+          # Prevent the test run from failing here — visual-reg compare will surface failures
+          VISUAL_REG_NO_FAIL: 'true'
+
+      - name: Create GitHub Check (pending)
+        id: create-check
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_APP_TOKEN }}
+          script: |
+            const { data } = await github.rest.checks.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              name: 'Visual Regression',
+              head_sha: context.sha,
+              status: 'in_progress',
+              output: {
+                title: 'Comparing screenshots…',
+                summary: 'Visual regression check is running.',
+              },
+            });
+            core.setOutput('check_run_id', String(data.id));
+
+      - name: Compare screenshots against baselines
+        run: pnpm exec visual-reg compare --fail-on-diff false
+        env:
+          AZURE_STORAGE_CONNECTION_STRING: ${{ secrets.AZURE_STORAGE_CONNECTION_STRING }}
+
+      - name: Upload report to Azure + generate approve URL
+        id: upload-report
+        run: |
+          pnpm exec visual-reg upload-report \
+            --check-run-id "${{ steps.create-check.outputs.check_run_id }}" \
+            --url-output /tmp/report-url.txt
+          echo "url=$(cat /tmp/report-url.txt)" >> "$GITHUB_OUTPUT"
+        env:
+          AZURE_STORAGE_CONNECTION_STRING: ${{ secrets.AZURE_STORAGE_CONNECTION_STRING }}
+          APPROVE_SECRET: ${{ secrets.APPROVE_SECRET }}
+
+      - name: Update check with report URL (needs approval)
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_APP_TOKEN }}
+          script: |
+            await github.rest.checks.update({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              check_run_id: ${{ steps.create-check.outputs.check_run_id }},
+              status: 'completed',
+              conclusion: 'action_required',
+              output: {
+                title: 'Visual differences detected — approval required',
+                summary: `Review the diff report and click Approve to pass this check.\n\n[View Report](${{ steps.upload-report.outputs.url }})`,
+              },
+            });
+
+      - name: Post report URL to PR
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ github.token }}
+          script: |
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: [
+                '## 🖼 Visual Regression Report',
+                '',
+                `**[View Diff Report](${{ steps.upload-report.outputs.url }})**`,
+                '',
+                'Review the visual differences and click the **Approve** button in the report to pass the check.',
+              ].join('\n'),
+            });

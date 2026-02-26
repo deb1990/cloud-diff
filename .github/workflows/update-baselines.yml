@@ -1,0 +1,45 @@
+# update-baselines.yml
+# On merge to main: run Playwright tests and push the new screenshots to
+# Azure Blob Storage as the updated baselines.
+#
+# Copy this file into your project's .github/workflows/ directory.
+# Required secrets:
+#   AZURE_STORAGE_CONNECTION_STRING  — Azure storage account connection string
+
+name: Update Visual Regression Baselines
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  update-baselines:
+    name: Update Baselines
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 9
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright browsers
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run Playwright tests (capture screenshots)
+        run: pnpm exec playwright test
+
+      - name: Push baselines to Azure
+        run: pnpm exec visual-reg update-baseline
+        env:
+          AZURE_STORAGE_CONNECTION_STRING: ${{ secrets.AZURE_STORAGE_CONNECTION_STRING }}
