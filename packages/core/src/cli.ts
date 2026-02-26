@@ -1,6 +1,10 @@
+import { config as loadDotenv } from 'dotenv';
 import { Command } from 'commander';
 import path from 'node:path';
-import { loadConfig, resolveContainerName } from './config.js';
+
+// Load .env from the project root (where the CLI is invoked) before anything else
+loadDotenv({ path: path.resolve(process.cwd(), '.env') });
+import { loadConfig, resolveContainerName, resolveProject } from './config.js';
 import { compareAll } from './compare.js';
 import { downloadBaselines, uploadBaselines, uploadReport } from './azure.js';
 import { generateReport } from './report/generate.js';
@@ -22,17 +26,23 @@ program
   .command('compare')
   .description('Download baselines from Azure, compare with current screenshots, generate report')
   .option('--snapshot-dir <dir>', 'Override snapshot directory')
-  .option('--fail-on-diff', 'Exit with code 1 if diffs are found (default: true)', true)
+  .option('--no-fail-on-diff', 'Do not exit with code 1 when diffs are found')
+  .option('--local', 'Skip Azure download — compare against baselines already on disk')
   .action(async (opts) => {
     const config = await loadConfig();
     if (opts.snapshotDir) config.snapshotDir = opts.snapshotDir;
 
     const snapshotDir = path.resolve(config.snapshotDir);
-    const containerName = resolveContainerName(config);
     const baselineDir = path.join(snapshotDir, 'baseline');
 
-    console.log(`[visual-reg] Downloading baselines from container: ${containerName}`);
-    await downloadBaselines(containerName, baselineDir);
+    if (opts.local) {
+      console.log('[visual-reg] --local mode: skipping Azure download, using on-disk baselines.');
+    } else {
+      const containerName = resolveContainerName(config);
+      const project = resolveProject(config);
+      console.log(`[visual-reg] Downloading baselines from ${containerName}/${project}/baselines/`);
+      await downloadBaselines(containerName, project, baselineDir);
+    }
 
     console.log('[visual-reg] Comparing screenshots…');
     const result = await compareAll(snapshotDir, config);
@@ -59,21 +69,22 @@ program
   .command('update-baseline')
   .description('Upload current screenshots to Azure as new baselines')
   .option('--snapshot-dir <dir>', 'Override snapshot directory')
-  .option('--names <names>', 'Comma-separated list of snapshot names to update (default: all)')
+  .option('--names <names>', 'Comma-separated snapshot names to upload (default: all)')
   .action(async (opts) => {
     const config = await loadConfig();
     if (opts.snapshotDir) config.snapshotDir = opts.snapshotDir;
 
     const snapshotDir = path.resolve(config.snapshotDir);
     const containerName = resolveContainerName(config);
+    const project = resolveProject(config);
     const currentDir = path.join(snapshotDir, 'current');
 
     const names = opts.names
       ? (opts.names as string).split(',').map((n: string) => n.trim())
       : undefined;
 
-    console.log(`[visual-reg] Uploading baselines to container: ${containerName}`);
-    await uploadBaselines(containerName, currentDir, names);
+    console.log(`[visual-reg] Uploading baselines to ${containerName}/${project}/baselines/`);
+    await uploadBaselines(containerName, project, currentDir, names);
     console.log('[visual-reg] Baselines updated.');
   });
 
@@ -127,7 +138,8 @@ program
     const result = await compareAll(snapshotDir, config);
     await generateReport(result, snapshotDir, ciContext, reportBaseUrl);
 
-    const reportUrl = await uploadReport(containerName, path.join(snapshotDir, 'report'), sha);
+    const project = resolveProject(config);
+    const reportUrl = await uploadReport(containerName, project, path.join(snapshotDir, 'report'), sha);
     console.log(`[visual-reg] Report URL: ${reportUrl}`);
 
     if (opts.urlOutput) {

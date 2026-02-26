@@ -3,8 +3,14 @@ export interface VisualRegConfig {
   snapshotDir: string;
   /** Pixel diff ratio threshold (0–1). Diffs below this are considered passing. Default: 0.01 */
   threshold: number;
-  /** Azure Blob Storage container name. Auto-sanitized from orgname_reponame if not set. */
+  /** Azure Blob Storage container name. */
   azureContainer?: string;
+  /**
+   * Project identifier used as a prefix for all blobs — "orgname/reponame".
+   * Allows multiple projects to share the same container.
+   * Auto-resolved from GITHUB_REPOSITORY env var in CI if not set.
+   */
+  project?: string;
   /** GitHub App configuration for CI approve flow */
   githubApp?: {
     approveEndpoint: string;

@@ -307,11 +307,16 @@
     <div id="empty-state">← Select a snapshot from the sidebar</div>
     <div id="diff-viewer">
       <div class="diff-stats" id="diff-stats"></div>
-      <div class="diff-section-title">Baseline vs Current</div>
-      <img-comparison-slider id="slider-view">
-        <img slot="first" id="img-baseline" src="" alt="Baseline" />
-        <img slot="second" id="img-current" src="" alt="Current" />
-      </img-comparison-slider>
+      <div id="slider-section">
+        <div class="diff-section-title">Baseline vs Current</div>
+        <img-comparison-slider id="slider-view">
+          <img slot="first" id="img-baseline" src="" alt="Baseline" />
+          <img slot="second" id="img-current" src="" alt="Current" />
+        </img-comparison-slider>
+      </div>
+      <div id="slider-no-baseline" class="no-baseline-placeholder" style="display:none">
+        No baseline — this is a new snapshot
+      </div>
       <div id="three-panel">
         <div class="diff-image-card">
           <div class="diff-image-card-header">Baseline</div>
@@ -403,28 +408,12 @@
     emptyState.style.display = 'none';
     diffViewer.classList.add('visible');
 
-    const baselineEl = document.getElementById('img-baseline');
-    const currentEl = document.getElementById('img-current');
-    const splitBaseEl = document.getElementById('split-baseline');
-    const splitDiffEl = document.getElementById('split-diff');
-    const splitCurrEl = document.getElementById('split-current');
-
-    if (snap.baselinePath) {
-      baselineEl.src = snap.baselinePath;
-      splitBaseEl.src = snap.baselinePath;
-    } else {
-      baselineEl.src = '';
-      splitBaseEl.src = '';
-    }
-
-    currentEl.src = snap.currentPath;
-    splitCurrEl.src = snap.currentPath;
-
-    if (snap.diffPath) {
-      splitDiffEl.src = snap.diffPath;
-    } else {
-      splitDiffEl.src = '';
-    }
+    // Set image srcs — visibility is handled entirely by applyViewMode
+    document.getElementById('img-baseline').src = snap.baselinePath ?? '';
+    document.getElementById('img-current').src = snap.currentPath;
+    document.getElementById('split-baseline').src = snap.baselinePath ?? '';
+    document.getElementById('split-diff').src = snap.diffPath ?? '';
+    document.getElementById('split-current').src = snap.currentPath;
 
     const pct = (snap.diffRatio * 100).toFixed(2);
     diffStats.innerHTML = `
@@ -437,16 +426,53 @@
 
   /* ── View mode ── */
   function applyViewMode() {
+    if (!activeSnapshot) return;
+    const hasBaseline = !!activeSnapshot.baselinePath;
+    const hasDiff = !!activeSnapshot.diffPath;
+
+    const sliderSection    = document.getElementById('slider-section');
+    const sliderPlaceholder = document.getElementById('slider-no-baseline');
+
+    const splitBaseEl = document.getElementById('split-baseline');
+    const splitDiffEl  = document.getElementById('split-diff');
+    const splitBaseCard = splitBaseEl.closest('.diff-image-card');
+    const splitDiffCard = splitDiffEl.closest('.diff-image-card');
+
     if (viewMode === 'slider') {
-      sliderView.style.display = '';
+      // Show slider section only when baseline exists; otherwise show placeholder
+      sliderSection.style.display    = hasBaseline ? '' : 'none';
+      sliderPlaceholder.style.display = hasBaseline ? 'none' : '';
       threePanel.classList.remove('visible');
       document.getElementById('btn-slider').classList.add('active');
       document.getElementById('btn-split').classList.remove('active');
     } else {
-      sliderView.style.display = 'none';
+      // Split view — slider section and its placeholder are always hidden
+      sliderSection.style.display    = 'none';
+      sliderPlaceholder.style.display = 'none';
       threePanel.classList.add('visible');
       document.getElementById('btn-split').classList.add('active');
       document.getElementById('btn-slider').classList.remove('active');
+    }
+
+    // Split view: baseline panel placeholder
+    setImageOrPlaceholder(splitBaseEl, splitBaseCard, hasBaseline, 'No baseline');
+    // Split view: diff panel placeholder
+    setImageOrPlaceholder(splitDiffEl, splitDiffCard, hasDiff, 'No diff — cannot compare without baseline');
+  }
+
+  function setImageOrPlaceholder(imgEl, card, hasImage, placeholderText) {
+    const existing = card.querySelector('.no-baseline-placeholder');
+    if (hasImage) {
+      imgEl.style.display = '';
+      if (existing) existing.remove();
+    } else {
+      imgEl.style.display = 'none';
+      if (!existing) {
+        const p = document.createElement('div');
+        p.className = 'no-baseline-placeholder';
+        p.textContent = placeholderText;
+        card.appendChild(p);
+      }
     }
   }
 

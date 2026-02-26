@@ -68,6 +68,19 @@ export function resolveContainerName(config: VisualRegConfig): string {
   }
 
   throw new Error(
-    'Cannot resolve Azure container name. Set "azureContainer" in visual-reg.config.ts or run in GitHub Actions (GITHUB_REPOSITORY env var).'
+    'Cannot resolve Azure container name. Set "azureContainer" in visual-reg.config.json or run in GitHub Actions (GITHUB_REPOSITORY env var).'
+  );
+}
+
+/**
+ * Resolve the project prefix (orgname/reponame) used to namespace blobs within the container.
+ * Must be explicitly set in config — no automatic fallback.
+ */
+export function resolveProject(config: VisualRegConfig): string {
+  if (config.project) return config.project;
+
+  throw new Error(
+    '"project" is required in visual-reg.config.json (e.g. "project": "myorg/myrepo"). ' +
+    'This is used as the folder name in Azure Blob Storage to separate projects.'
   );
 }

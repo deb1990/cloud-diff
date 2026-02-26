@@ -1,9 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import REPORT_TEMPLATE from './template.html';
 import type { CIContext, CompareAllResult, CompareResult } from '../types.js';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 interface ReportSnapshot {
   name: string;
@@ -57,8 +55,7 @@ export async function generateReport(
     })
   );
 
-  const templatePath = path.join(__dirname, 'template.html');
-  let html = await fs.readFile(templatePath, 'utf-8');
+  let html = REPORT_TEMPLATE;
 
   // Inject snapshot data
   html = html.replace('__SNAPSHOTS_JSON__', JSON.stringify(snapshots));

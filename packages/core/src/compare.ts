@@ -116,7 +116,7 @@ export async function compareAll(
         diffRatio,
         currentPath,
         baselinePath,
-        diffPath: status !== 'passed' ? diffPath : null,
+        diffPath, // always include — diff image is always written when baseline exists
       };
     })
   );
